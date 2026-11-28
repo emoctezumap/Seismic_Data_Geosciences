@@ -1,139 +1,134 @@
-
 -- =====================================================
 -- PROYECTO: PoliMercado
 -- Escuela Superior de Computo - IPN
--- Gestor de base de datos: PostgreSQL
--- Archivo: DDL.sql
+-- Gestor de base de datos: PostgreSQL (Supabase)
+-- Archivo: DDL.sql (Esquema, Restricciones y Seguridad)
 -- =====================================================
 
 BEGIN;
 
--- Eliminar tablas en orden de dependencia
+-- 1. Eliminar tablas en orden de dependencia referencial
+DROP TABLE IF EXISTS FACTURA CASCADE;
+DROP TABLE IF EXISTS DETALLE_COMPRA CASCADE;
+DROP TABLE IF EXISTS COMPRA CASCADE;
+DROP TABLE IF EXISTS PRODUCTO CASCADE;
+DROP TABLE IF EXISTS DOCENTE_ADMINISTRATIVO CASCADE;
+DROP TABLE IF EXISTS ESTUDIANTE CASCADE;
+DROP TABLE IF EXISTS CLIENTE CASCADE;
+DROP TABLE IF EXISTS ESCUELA CASCADE;
 
-DROP TABLE IF EXISTS FACTURA;
-DROP TABLE IF EXISTS DETALLE_COMPRA;
-DROP TABLE IF EXISTS COMPRA;
-DROP TABLE IF EXISTS PRODUCTO;
-DROP TABLE IF EXISTS DOCENTE_ADMINISTRATIVO;
-DROP TABLE IF EXISTS ESTUDIANTE;
-DROP TABLE IF EXISTS CLIENTE;
-DROP TABLE IF EXISTS ESCUELA;
-
--- 1. ESCUELA
-
+-- 2. Entidad ESCUELA (Catalogo de 26 planteles de Nivel Superior IPN)
 CREATE TABLE ESCUELA (
-    id_escuela INTEGER PRIMARY KEY,
-    nombre VARCHAR(100) NOT NULL UNIQUE
+    id_escuela SERIAL PRIMARY KEY,
+    nombre VARCHAR(150) NOT NULL UNIQUE
 );
 
--- 2. CLIENTE
-
+-- 3. Entidad CLIENTE (Superclase de usuarios de la comunidad IPN)
 CREATE TABLE CLIENTE (
-    id_cliente INTEGER PRIMARY KEY,
+    id_cliente SERIAL PRIMARY KEY,
     nombre VARCHAR(100) NOT NULL,
-    telefono_whatsapp VARCHAR(20),
-    id_escuela INTEGER NOT NULL,
-
-    FOREIGN KEY (id_escuela)
-        REFERENCES ESCUELA(id_escuela)
+    telefono_whatsapp VARCHAR(20) NOT NULL UNIQUE,
+    id_escuela INTEGER REFERENCES ESCUELA(id_escuela) ON DELETE SET NULL
 );
 
--- 3. ESTUDIANTE
-
+-- 4. Subtipos de CLIENTE (Identificacion institucional: Boleta / No. Empleado)
 CREATE TABLE ESTUDIANTE (
-    id_cliente INTEGER PRIMARY KEY,
-    boleta VARCHAR(10) NOT NULL UNIQUE,
+    id_cliente INTEGER PRIMARY KEY REFERENCES CLIENTE(id_cliente) ON DELETE CASCADE,
+    boleta VARCHAR(20) NOT NULL UNIQUE,
     carrera VARCHAR(100) NOT NULL,
 
-    FOREIGN KEY (id_cliente)
-        REFERENCES CLIENTE(id_cliente)
+    CONSTRAINT chk_boleta_no_vacia CHECK (char_length(trim(boleta)) > 0)
 );
 
--- 4. DOCENTE_ADMINISTRATIVO
-
 CREATE TABLE DOCENTE_ADMINISTRATIVO (
-    id_cliente INTEGER PRIMARY KEY,
+    id_cliente INTEGER PRIMARY KEY REFERENCES CLIENTE(id_cliente) ON DELETE CASCADE,
     num_empleado VARCHAR(20) NOT NULL UNIQUE,
     departamento VARCHAR(100) NOT NULL,
 
-    FOREIGN KEY (id_cliente)
-        REFERENCES CLIENTE(id_cliente)
+    CONSTRAINT chk_empleado_no_vacio CHECK (char_length(trim(num_empleado)) > 0)
 );
 
--- 5. PRODUCTO
-
+-- 5. Entidad PRODUCTO (Catalogo publicado por vendedores)
 CREATE TABLE PRODUCTO (
-    id_producto INTEGER PRIMARY KEY,
+    id_producto SERIAL PRIMARY KEY,
+    id_vendedor INTEGER NOT NULL REFERENCES CLIENTE(id_cliente) ON DELETE CASCADE,
+    id_escuela INTEGER NOT NULL REFERENCES ESCUELA(id_escuela) ON DELETE CASCADE,
     nombre VARCHAR(100) NOT NULL,
-    categoria VARCHAR(50) NOT NULL,
-    precio_costo NUMERIC(10,2) NOT NULL,
-    precio_venta NUMERIC(10,2) NOT NULL,
-    stock_disponible INTEGER NOT NULL DEFAULT 0,
+    categoria VARCHAR(100) NOT NULL,
+    precio_costo NUMERIC(10,2) NOT NULL DEFAULT 0.00,
+    precio_venta NUMERIC(10,2) NOT NULL DEFAULT 0.00,
+    stock_disponible INTEGER NOT NULL DEFAULT 1,
     es_global BOOLEAN NOT NULL DEFAULT FALSE,
     imagen_url TEXT,
-    id_escuela INTEGER NOT NULL,
-    id_vendedor INTEGER NOT NULL,
-    creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    creado_en TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-    CHECK (precio_costo >= 0),
-    CHECK (precio_venta > 0),
-    CHECK (stock_disponible >= 0),
-
-    FOREIGN KEY (id_escuela)
-        REFERENCES ESCUELA(id_escuela),
-
-    FOREIGN KEY (id_vendedor)
-        REFERENCES CLIENTE(id_cliente)
+    CONSTRAINT chk_precio_costo CHECK (precio_costo >= 0),
+    CONSTRAINT chk_precio_venta CHECK (precio_venta >= 0),
+    CONSTRAINT chk_stock_disponible CHECK (stock_disponible >= 0)
 );
 
--- 6. COMPRA
-
+-- 6. Entidades Transaccionales (COMPRA, DETALLE_COMPRA, FACTURA)
 CREATE TABLE COMPRA (
-    id_compra INTEGER PRIMARY KEY,
+    id_compra SERIAL PRIMARY KEY,
     fecha_hora TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     monto_total NUMERIC(12,2) NOT NULL,
-    estado_pago VARCHAR(30) NOT NULL,
-    metodo_pago VARCHAR(30) NOT NULL,
-    id_cliente INTEGER NOT NULL,
+    estado_pago VARCHAR(50) NOT NULL DEFAULT 'Pendiente',
+    metodo_pago VARCHAR(50) NOT NULL DEFAULT 'Acuerdo con vendedor',
+    id_cliente INTEGER NOT NULL REFERENCES CLIENTE(id_cliente),
 
-    CHECK (monto_total >= 0),
-
-    FOREIGN KEY (id_cliente)
-        REFERENCES CLIENTE(id_cliente)
+    CONSTRAINT chk_monto_total CHECK (monto_total >= 0)
 );
 
--- 7. DETALLE_COMPRA
-
 CREATE TABLE DETALLE_COMPRA (
-    id_compra INTEGER NOT NULL,
+    id_compra INTEGER NOT NULL REFERENCES COMPRA(id_compra) ON DELETE CASCADE,
     num_renglon INTEGER NOT NULL,
+    id_producto INTEGER NOT NULL REFERENCES PRODUCTO(id_producto),
     cantidad INTEGER NOT NULL,
     precio_unitario NUMERIC(10,2) NOT NULL,
-    id_producto INTEGER NOT NULL,
 
     PRIMARY KEY (id_compra, num_renglon),
 
-    CHECK (num_renglon > 0),
-    CHECK (cantidad > 0),
-    CHECK (precio_unitario > 0),
-
-    FOREIGN KEY (id_compra)
-        REFERENCES COMPRA(id_compra),
-
-    FOREIGN KEY (id_producto)
-        REFERENCES PRODUCTO(id_producto)
+    CONSTRAINT chk_num_renglon CHECK (num_renglon > 0),
+    CONSTRAINT chk_cantidad CHECK (cantidad > 0),
+    CONSTRAINT chk_precio_unitario CHECK (precio_unitario >= 0)
 );
-
--- 8. FACTURA
 
 CREATE TABLE FACTURA (
-    folio_fiscal VARCHAR(36) PRIMARY KEY,
-    rfc VARCHAR(13) NOT NULL,
-    id_compra INTEGER NOT NULL UNIQUE,
-
-    FOREIGN KEY (id_compra)
-        REFERENCES COMPRA(id_compra)
+    folio_fiscal VARCHAR(50) PRIMARY KEY,
+    rfc VARCHAR(15) NOT NULL,
+    id_compra INTEGER NOT NULL UNIQUE REFERENCES COMPRA(id_compra)
 );
+
+-- 7. Seguridad a nivel de fila (RLS) para acceso desde frontend web (Supabase)
+ALTER TABLE ESCUELA ENABLE ROW LEVEL SECURITY;
+ALTER TABLE CLIENTE ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ESTUDIANTE ENABLE ROW LEVEL SECURITY;
+ALTER TABLE DOCENTE_ADMINISTRATIVO ENABLE ROW LEVEL SECURITY;
+ALTER TABLE PRODUCTO ENABLE ROW LEVEL SECURITY;
+ALTER TABLE COMPRA ENABLE ROW LEVEL SECURITY;
+ALTER TABLE DETALLE_COMPRA ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Lectura publica escuela" ON ESCUELA FOR SELECT USING (true);
+
+CREATE POLICY "Lectura publica cliente" ON CLIENTE FOR SELECT USING (true);
+CREATE POLICY "Insercion publica cliente" ON CLIENTE FOR INSERT WITH CHECK (true);
+
+CREATE POLICY "Lectura publica estudiante" ON ESTUDIANTE FOR SELECT USING (true);
+CREATE POLICY "Insercion publica estudiante" ON ESTUDIANTE FOR INSERT WITH CHECK (true);
+CREATE POLICY "Actualizacion publica estudiante" ON ESTUDIANTE FOR UPDATE USING (true) WITH CHECK (true);
+
+CREATE POLICY "Lectura publica docente" ON DOCENTE_ADMINISTRATIVO FOR SELECT USING (true);
+CREATE POLICY "Insercion publica docente" ON DOCENTE_ADMINISTRATIVO FOR INSERT WITH CHECK (true);
+CREATE POLICY "Actualizacion publica docente" ON DOCENTE_ADMINISTRATIVO FOR UPDATE USING (true) WITH CHECK (true);
+
+CREATE POLICY "Lectura publica producto" ON PRODUCTO FOR SELECT USING (true);
+CREATE POLICY "Insercion publica producto" ON PRODUCTO FOR INSERT WITH CHECK (true);
+
+CREATE POLICY "Lectura publica compra" ON COMPRA FOR SELECT USING (true);
+CREATE POLICY "Insercion publica compra" ON COMPRA FOR INSERT WITH CHECK (true);
+
+CREATE POLICY "Lectura publica detalle_compra" ON DETALLE_COMPRA FOR SELECT USING (true);
+CREATE POLICY "Insercion publica detalle_compra" ON DETALLE_COMPRA FOR INSERT WITH CHECK (true);
 
 COMMIT;
 
