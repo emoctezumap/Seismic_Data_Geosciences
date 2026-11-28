@@ -38,17 +38,7 @@ sísmica.
 La dirección de la versión publicada se incorporará
 una vez verificado su funcionamiento.
 
-## 5. Documentación
-
-- [Instrucciones de montaje](montaje.md)
-- [Funcionamiento del sistema](funcionamiento.md)
-- [Incidencias y soluciones](incidencias.md)
-- [Consultas de álgebra relacional](consultas.md)
-- [Consultas SQL](consultas.sql)
-- [Árboles de operadores](arboles/)
-- [Evidencias de ejecución](evidencias/)
-
-## 6. Consultas
+## 5. Consultas
 
 Se desarrollarán tres consultas que permitan
 demostrar los siguientes operadores:
@@ -66,7 +56,7 @@ Cada consulta incluirá:
 5. Sentencia SQL equivalente.
 6. Resultados y evidencias.
 
-## 7. Estado del proyecto
+## 6. Estado del proyecto
 
 La documentación y las consultas corresponden
 a la segunda evaluación parcial de Bases de Datos.
